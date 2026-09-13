@@ -91,6 +91,17 @@ project.
   role the bootstrap superuser; do not copy that arrangement. Revoke database
   `TEMPORARY` and public database/schema/object privileges as well; the application
   requires `CONNECT`, schema `USAGE`, table CRUD, and sequence `USAGE, SELECT` only.
+- A later jaysylvester.com role inventory found that its application-named role was
+  OID 10, PostgreSQL's bootstrap superuser. PostgreSQL refuses to remove `SUPERUSER`
+  from that role. Inspect OID 10 before preparing any role migration; if it has the
+  application name, rehearse renaming that role to `postgres` and recreating the app
+  role with its preserved SCRAM verifier instead of attempting to demote it. Comitium
+  did not require that workflow: its source inventory already had separate roles, and
+  the accepted volume has OID 10 named `postgres` plus `comitium` at OID 16385 with no
+  elevated attributes. `postgres` owns the database, 24 tables and 11 sequences. The
+  first-boot script and Compose boundary check now also reject an app role equal to the
+  bootstrap administrator. Repeat this OID check for Original Trilogy rather than
+  inferring role history from its current names.
 - The first target restore attempt stopped before importing data because a shell-quoted
   table-count query passed literal octal escape text to PostgreSQL. Use
   `schemaname = current_schema()` for the empty-target guard and test the guard against

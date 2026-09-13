@@ -68,6 +68,11 @@ for ( const [deployment, compose] of Object.entries({ development, production })
     console.error(deployment + ' retains a database administrator credential source.')
     process.exit(1)
   }
+
+  if ( databaseEnvironment.DB_USER === databaseEnvironment.POSTGRES_USER ) {
+    console.error(deployment + ' uses the PostgreSQL bootstrap administrator as the application role.')
+    process.exit(1)
+  }
 }
 
 console.log('Compose credential boundaries passed for development and provisional production.')

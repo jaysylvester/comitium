@@ -4,7 +4,13 @@ set -eu
 
 : "${DB_USER:?DB_USER is required}"
 : "${POSTGRES_DB:?POSTGRES_DB is required}"
+: "${POSTGRES_USER:?POSTGRES_USER is required}"
 : "${POSTGRES_TIMEZONE:?POSTGRES_TIMEZONE is required}"
+
+if test "$DB_USER" = "$POSTGRES_USER"; then
+  echo 'The application role must be separate from the PostgreSQL bootstrap administrator.' >&2
+  exit 1
+fi
 
 if test -n "${DB_PASSWORD_FILE:-}"; then
   DB_PASSWORD=$(sed -e 's/[[:space:]]*$//' "$DB_PASSWORD_FILE")
