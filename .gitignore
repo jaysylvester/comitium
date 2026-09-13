@@ -1,6 +1,9 @@
 
 # comitium
-app/config/*
+.env
+.secrets
+app/config/*.json
+docker/dev-certs
 logs/*
 web/avatars/*.jpg
 
@@ -10,11 +13,10 @@ web/avatars/*.jpg
 # node/npm
 node_modules
 npm-debug.log
-package-lock.json
 .sass-cache
 
 # VS Code
 .vscode
 
-# local dev certs
-_dev-certs
+# Playwright
+.playwright-mcp

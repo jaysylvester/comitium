@@ -1,0 +1,59 @@
+#!/bin/sh
+
+set -eu
+
+usage() {
+  echo 'Usage: ./scripts/dev avatars-restore /path/to/avatars.tar.gz /path/to/avatars-files.sha256'
+}
+
+if test "$#" -ne 2; then
+  usage >&2
+  exit 1
+fi
+
+archive=$1
+manifest=$2
+destination=web/avatars
+temporary_directory=$(mktemp -d "${TMPDIR:-/tmp}/comitium-avatars.XXXXXX")
+
+cleanup() {
+  rm -rf "$temporary_directory"
+}
+
+trap cleanup EXIT HUP INT TERM
+
+for file in "$archive" "$manifest"; do
+  if test ! -f "$file" || test ! -r "$file"; then
+    echo "Required input is not readable: $file" >&2
+    exit 1
+  fi
+done
+
+if tar -tzf "$archive" | grep -Ev '^web/avatars/([0-9]+\.jpg)?$' | grep -q .; then
+  echo 'Avatar archive contains an unexpected path.' >&2
+  exit 1
+fi
+
+mkdir -p "$destination"
+if find "$destination" -type f -print -quit | grep -q .; then
+  echo "Restore refused: $destination is not empty." >&2
+  exit 1
+fi
+
+echo 'Extracting avatars into a temporary directory...'
+tar -xzf "$archive" -C "$temporary_directory"
+
+echo 'Verifying every extracted avatar...'
+(cd "$temporary_directory" && shasum -a 256 -c "$manifest") >/dev/null
+
+cp -R "$temporary_directory/web/avatars/." "$destination/"
+
+expected=$(wc -l < "$manifest" | tr -d ' ')
+actual=$(find "$destination" -type f | wc -l | tr -d ' ')
+
+if test "$actual" -ne "$expected"; then
+  echo "Avatar restore count mismatch: expected $expected, found $actual." >&2
+  exit 1
+fi
+
+echo "Restored and verified $actual avatars."

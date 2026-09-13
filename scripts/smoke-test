@@ -1,0 +1,136 @@
+#!/bin/sh
+
+set -eu
+
+base_url=${1:-https://dev.comitium.com}
+base_url=${base_url%/}
+cors_origin=${SMOKE_CORS_ORIGIN:-https://cross-origin.invalid}
+resolve_address=${SMOKE_RESOLVE_ADDRESS:-}
+base_host=${base_url#*://}
+base_host=${base_host%%/*}
+base_host=${base_host%%:*}
+temporary_directory=$(mktemp -d "${TMPDIR:-/tmp}/comitium-smoke.XXXXXX")
+
+cleanup() {
+  rm -rf "$temporary_directory"
+}
+
+trap cleanup EXIT HUP INT TERM
+
+smoke_curl() {
+  if test -n "$resolve_address"; then
+    command curl \
+      --resolve "$base_host:80:$resolve_address" \
+      --resolve "$base_host:443:$resolve_address" \
+      "$@"
+  else
+    command curl "$@"
+  fi
+}
+
+assert_status() {
+  expected=$1
+  route=$2
+  actual=$(smoke_curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$base_url$route")
+  if test "$actual" != "$expected"; then
+    echo "$route returned HTTP $actual; expected $expected." >&2
+    exit 1
+  fi
+}
+
+for route in / /discussions /members /avatars/10.jpg \
+  /themes/comitium-dark/min/site.css \
+  /themes/comitium-light/min/site.css \
+  /themes/comitium-light/min/site.js; do
+  echo "GET $base_url$route"
+  smoke_curl \
+    --fail \
+    --silent \
+    --show-error \
+    --retry 45 \
+    --retry-delay 1 \
+    --retry-connrefused \
+    --output /dev/null \
+    "$base_url$route"
+done
+
+echo 'Checking HTTP-to-HTTPS redirect'
+redirect_status=$(smoke_curl --silent --show-error --output /dev/null --write-out '%{http_code}' "http://$base_host/")
+redirect_target=$(smoke_curl --silent --show-error --output /dev/null --write-out '%{redirect_url}' "http://$base_host/")
+if test "$redirect_status" != 301 || test "$redirect_target" != "$base_url/"; then
+  echo "HTTP root returned $redirect_status -> $redirect_target; expected 301 -> $base_url/." >&2
+  exit 1
+fi
+
+echo 'Checking application 404'
+assert_status 404 /does-not-exist
+
+echo 'Checking representative migrated forum routes'
+assert_status 200 /topic/Attention-web-site-owners-please-lend-your-support-and-link-to-us/id/4
+assert_status 200 /user/Administrator/id/3
+assert_status 301 /content/id/1
+
+content_redirect=$(smoke_curl \
+  --silent \
+  --show-error \
+  --output /dev/null \
+  --write-out '%{redirect_url}' \
+  "$base_url/content/id/1")
+if test "$content_redirect" != "$base_url/content/About/id/1"; then
+  echo "Legacy content route redirected to $content_redirect; expected $base_url/content/About/id/1." >&2
+  exit 1
+fi
+
+echo 'Checking Secure session cookie through the proxy'
+smoke_curl --silent --show-error --dump-header "$temporary_directory/headers" --output "$temporary_directory/index" "$base_url/"
+if ! grep -i -E '^Set-Cookie: ctzn_session_id=.*;[[:space:]]*Secure(;|$)' "$temporary_directory/headers" >/dev/null; then
+  echo 'HTTPS response did not set a Secure citizen session cookie.' >&2
+  exit 1
+fi
+
+if ! grep -F "script.src = '/browser-sync/browser-sync-client.js" "$temporary_directory/index" >/dev/null; then
+  echo 'Development page did not contain the same-origin BrowserSync client path.' >&2
+  exit 1
+fi
+
+echo 'Checking BrowserSync through Nginx'
+smoke_curl --fail --silent --show-error --output /dev/null "$base_url/browser-sync/browser-sync-client.js?v=3.0.2"
+
+echo 'Checking default cross-origin rejection'
+cors_status=$(smoke_curl \
+  --silent \
+  --show-error \
+  --header "Origin: $cors_origin" \
+  --dump-header "$temporary_directory/cors-headers" \
+  --output /dev/null \
+  --write-out '%{http_code}' \
+  "$base_url/")
+if test "$cors_status" != 403; then
+  echo "Cross-origin GET returned HTTP $cors_status; expected 403." >&2
+  exit 1
+fi
+if grep -i '^Access-Control-Allow-' "$temporary_directory/cors-headers" >/dev/null; then
+  echo 'Cross-origin rejection included an unexpected Access-Control-Allow header.' >&2
+  exit 1
+fi
+
+cors_preflight_status=$(smoke_curl \
+  --silent \
+  --show-error \
+  --request OPTIONS \
+  --header "Origin: $cors_origin" \
+  --header 'Access-Control-Request-Method: POST' \
+  --dump-header "$temporary_directory/cors-preflight-headers" \
+  --output /dev/null \
+  --write-out '%{http_code}' \
+  "$base_url/")
+if test "$cors_preflight_status" != 403; then
+  echo "Cross-origin preflight returned HTTP $cors_preflight_status; expected 403." >&2
+  exit 1
+fi
+if grep -i '^Access-Control-Allow-' "$temporary_directory/cors-preflight-headers" >/dev/null; then
+  echo 'Cross-origin preflight rejection included an unexpected Access-Control-Allow header.' >&2
+  exit 1
+fi
+
+echo 'Smoke test passed.'

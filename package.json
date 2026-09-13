@@ -13,9 +13,15 @@
   },
   "main": "index",
   "type": "module",
+  "scripts": {
+    "assets:build": "gulp all",
+    "assets:watch": "gulp",
+    "test:compose": "./scripts/check-compose-boundaries.mjs",
+    "lint": "eslint app gulpfile.js citizen.config.js"
+  },
   "dependencies": {
     "bcryptjs": "^2.4.3",
-    "citizen": "^1.0.0",
+    "citizen": "git+https://github.com/jaysylvester/citizen.git#c6610ace80046f294ac85d358a75fd6f3880f6fd",
     "@ladjs/consolidate": "^1.0.x",
     "gm": "^1.25.0",
     "markdown-it": "^14.1.0",
@@ -46,6 +52,6 @@
     "sass": "*"
   },
   "engines": {
-    "node": ">= 16.0.0"
+    "node": ">=22.0.0"
   }
 }

@@ -11,6 +11,13 @@ import sourcemaps    from 'gulp-sourcemaps'
 import uglify        from 'gulp-uglify-es'
 
 const sass = gulpsass(nodesass)
+const browserSyncOrigin = process.env.BROWSERSYNC_ORIGIN
+const polling = process.env.GULP_USE_POLLING === 'true'
+const pollingInterval = Number(process.env.GULP_POLLING_INTERVAL || 500)
+const watchOptions = {
+  usePolling: polling,
+  interval: pollingInterval
+}
 
 let themes = [
       {
@@ -27,8 +34,8 @@ let themes = [
 themes.forEach( function (item, index) {
   buildTasks[index] = 'css' + item.name
 
-  gulp.task('css' + item.name, function (done) {
-    gulp.src('web/themes/' + item.path + '/source/scss/site.scss')
+  gulp.task('css' + item.name, function () {
+    return gulp.src('web/themes/' + item.path + '/source/scss/site.scss')
         .pipe(sourcemaps.init())
         .pipe(sass().on('error', sass.logError))
         .pipe(postcss([autoprefixer()]))
@@ -37,14 +44,13 @@ themes.forEach( function (item, index) {
         .pipe(gulp.dest('web/themes/' + item.path + '/min'))
         .pipe(filter('**/*.css*'))
         .pipe(browsersync.stream())
-    done()
   })
 })
 
 buildTasks.push('js')
 
-gulp.task('js', function (done) {
-  gulp.src([
+gulp.task('js', function () {
+  return gulp.src([
             'web/themes/comitium-light/source/js/site/immediate.js',
             'web/themes/comitium-light/source/js/site/**.js'
           ])
@@ -54,7 +60,6 @@ gulp.task('js', function (done) {
       .pipe(sourcemaps.write(''))
       .pipe(gulp.dest('web/themes/comitium-light/min'))
       .pipe(browsersync.stream())
-  done()
 })
 
 gulp.task('reload', function (done) {
@@ -66,30 +71,32 @@ gulp.task('reload', function (done) {
 })
 
 gulp.task('watch', function (done) {
+  if ( !browserSyncOrigin ) {
+    throw new Error('Missing required environment variable: BROWSERSYNC_ORIGIN')
+  }
+
   browsersync.init({
-    https: {
-      key: '_dev-certs/ssl-cert-snakeoil.key',
-      cert: '_dev-certs/ssl-cert-snakeoil.pem'
-    },
-    ui: {
-      port: 8282
+    listen: '0.0.0.0',
+    port: 3000,
+    ui: false,
+    logSnippet: false,
+    socket: {
+      domain: browserSyncOrigin
     },
     notify: false,
     open: false
   })
-  themes.forEach( function (item) {
-    gulp.watch('web/themes/comitium-light/source/scss/**/**.scss', gulp.parallel('css' + item.name))
-  })
+  gulp.watch('web/themes/comitium-light/source/scss/**/*.scss', watchOptions, gulp.parallel('cssComitium Dark', 'cssComitium Light'))
   themes.forEach( function (item) {
     if ( item.name !== 'Comitium Light') {
-      gulp.watch('web/themes/' + item.path + '/source/scss/**/**.scss', gulp.parallel('css' + item.name))
+      gulp.watch('web/themes/' + item.path + '/source/scss/**/*.scss', watchOptions, gulp.parallel('css' + item.name))
     }
   })
-  gulp.watch('web/themes/**/source/js/**/**.js', gulp.parallel('js'))
-  gulp.watch('app/controllers/**/**', gulp.parallel('reload'))
-  gulp.watch('app/models/**/**', gulp.parallel('reload'))
-  gulp.watch('app/views/**/**', gulp.parallel('reload'))
-  gulp.watch('app/helpers/**', gulp.parallel('reload'))
+  gulp.watch('web/themes/**/source/js/**/*.js', watchOptions, gulp.parallel('js'))
+  gulp.watch('app/controllers/**', watchOptions, gulp.parallel('reload'))
+  gulp.watch('app/models/**', watchOptions, gulp.parallel('reload'))
+  gulp.watch('app/views/**', watchOptions, gulp.parallel('reload'))
+  gulp.watch('app/helpers/**', watchOptions, gulp.parallel('reload'))
   done()
 })
 

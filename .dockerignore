@@ -1,0 +1,15 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+.secrets
+app/config
+docker/dev-certs
+docs
+logs
+node_modules
+npm-debug.log
+web/avatars
+**/*.dump
+**/*.log

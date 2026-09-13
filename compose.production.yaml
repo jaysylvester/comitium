@@ -1,0 +1,46 @@
+# Provisional future-production overlay. Finalize hostnames, certificate mounts,
+# ports, backup destinations, and data initialization for the selected target.
+services:
+  db:
+    environment:
+      DB_PASSWORD_FILE: /run/secrets/db-password
+    restart: unless-stopped
+    secrets:
+      - db-password
+
+  app:
+    environment:
+      DB_DATABASE: ${DB_DATABASE:?Set DB_DATABASE}
+      DB_PASSWORD_FILE: /run/secrets/db-password
+      DB_USER: ${DB_USER:?Set DB_USER}
+      MAIL_AUTH_PASS_FILE: /run/secrets/mail-auth-pass
+      NODE_ENV: production
+    restart: unless-stopped
+    secrets:
+      - db-password
+      - mail-auth-pass
+
+  proxy:
+    build:
+      args:
+        NGINX_CONFIG: production.conf
+    ports:
+      - "80:80"
+      - "443:443"
+    restart: unless-stopped
+    volumes:
+      - ${PRODUCTION_CERT_DIRECTORY:?Set PRODUCTION_CERT_DIRECTORY}:/etc/nginx/certs:ro
+
+secrets:
+  db-password:
+    file: ${DB_PASSWORD_FILE:?Set DB_PASSWORD_FILE}
+  mail-auth-pass:
+    file: ${MAIL_AUTH_PASS_FILE:?Set MAIL_AUTH_PASS_FILE}
+
+volumes:
+  app-logs:
+    name: ${APP_LOG_VOLUME:-comitium-production-logs}
+  avatar-data:
+    name: ${AVATAR_VOLUME:-comitium-production-avatars}
+  postgres-data:
+    name: ${POSTGRES_VOLUME:-comitium-production-postgres}

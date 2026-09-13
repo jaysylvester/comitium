@@ -1,0 +1,57 @@
+services:
+  db:
+    image: ${POSTGRES_IMAGE:?Set POSTGRES_IMAGE in .env}
+    environment:
+      DB_USER: ${DB_USER:?Set DB_USER in .env}
+      POSTGRES_DB: ${DB_DATABASE:?Set DB_DATABASE in .env}
+      POSTGRES_INITDB_ARGS: ${POSTGRES_INITDB_ARGS:?Set POSTGRES_INITDB_ARGS in .env}
+      POSTGRES_TIMEZONE: ${POSTGRES_TIMEZONE:?Set POSTGRES_TIMEZONE in .env}
+      POSTGRES_USER: postgres
+      TZ: ${POSTGRES_TIMEZONE:?Set POSTGRES_TIMEZONE in .env}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
+
+  app:
+    image: comitium-app:production
+    build:
+      context: .
+      target: production
+    depends_on:
+      db:
+        condition: service_healthy
+    expose:
+      - "8080"
+    init: true
+    user: "10001:10001"
+    volumes:
+      - app-logs:/site/logs
+      - avatar-data:/site/web/avatars
+
+  proxy:
+    image: comitium-proxy:production
+    build:
+      context: .
+      dockerfile: docker/nginx/Dockerfile
+    depends_on:
+      app:
+        condition: service_started
+    expose:
+      - "80"
+      - "443"
+    volumes:
+      - avatar-data:/usr/share/nginx/html/avatars:ro
+
+volumes:
+  app-logs:
+    name: ${APP_LOG_VOLUME:-comitium-logs}
+  avatar-data:
+    name: ${AVATAR_VOLUME:-comitium-avatars}
+  postgres-data:
+    name: ${POSTGRES_VOLUME:-comitium-postgres}

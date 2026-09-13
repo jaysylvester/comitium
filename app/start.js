@@ -12,11 +12,51 @@ import slug       from 'slug'
 
 global.app = citizen
 
-app.helpers.bcrypt  = bcrypt,
-app.helpers.mail    = nodemailer.createTransport(app.config.comitium.mail),
-app.helpers.moment  = moment,
-app.helpers.numeral = numeral,
-app.helpers.pg      = pg,
+const development = app.config.citizen.mode === 'development'
+
+const readSecret = (variable) => {
+  const file = process.env[variable]
+
+  if ( !file ) {
+    throw new Error('Missing required environment variable: ' + variable)
+  }
+
+  return fs.readFileSync(file, 'utf8').replace(/\r?\n$/, '')
+}
+
+let mail
+
+if ( development ) {
+  mail = {
+    sendMail: function (args) {
+      app.log({
+        label: 'E-mail debug log (not sent)',
+        content: {
+          from: args.from,
+          to: args.to,
+          subject: args.subject,
+          text: args.text
+        },
+        toFile: true,
+        file: 'email.log'
+      })
+    }
+  }
+} else {
+  mail = nodemailer.createTransport({
+    ...app.config.comitium.mail,
+    auth: {
+      ...app.config.comitium.mail.auth,
+      pass: readSecret('MAIL_AUTH_PASS_FILE')
+    }
+  })
+}
+
+app.helpers.bcrypt  = bcrypt
+app.helpers.mail    = mail
+app.helpers.moment  = moment
+app.helpers.numeral = numeral
+app.helpers.pg      = pg
 app.helpers.slug    = slug
 
 // Overwrite pg's default date handler to convert to GMT
@@ -24,13 +64,16 @@ app.helpers.pg.types.setTypeParser(1114, function (stringValue) {
   return new Date(Date.parse(stringValue + ' +0000')).toISOString()
 })
 // Create a connection pool
-app.helpers.dbPool = new app.helpers.pg.Pool(app.config.comitium.db)
+app.helpers.dbPool = new app.helpers.pg.Pool({
+  ...app.config.comitium.db,
+  password: development ? process.env.DB_PASSWORD : readSecret('DB_PASSWORD_FILE')
+})
 // Log errors in the connection pool
 app.helpers.dbPool.on('error', function (err) {
   app.log({
     type: 'error',
     label: 'Database pool error',
-    contents: err
+    content: err
   })
 })
 

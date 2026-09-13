@@ -1,0 +1,54 @@
+services:
+  db:
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${POSTICO_PORT:-5433}:5432"
+
+  app:
+    image: comitium-app:development
+    build:
+      target: development
+    volumes:
+      - ./.env:/site/.env:ro
+      - ./app:/site/app
+      - ./citizen.config.js:/site/citizen.config.js:ro
+      - ./logs:/site/logs
+      - ./web:/site/web
+      - ./web/avatars:/site/web/avatars
+
+  proxy:
+    image: comitium-proxy:development
+    build:
+      args:
+        NGINX_CONFIG: dev.conf
+    depends_on:
+      assets:
+        condition: service_started
+    ports:
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+    volumes:
+      - ./docker/dev-certs:/etc/nginx/certs:ro
+      - ./web:/usr/share/nginx/html:ro
+      - ./web/avatars:/usr/share/nginx/html/avatars:ro
+
+  assets:
+    image: comitium-app:development
+    pull_policy: never
+    command: ["npm", "run", "assets:watch"]
+    environment:
+      BROWSERSYNC_ORIGIN: ${BROWSERSYNC_ORIGIN:?Set BROWSERSYNC_ORIGIN in .env}
+      GULP_POLLING_INTERVAL: ${GULP_POLLING_INTERVAL:-500}
+      GULP_USE_POLLING: ${GULP_USE_POLLING:-true}
+    expose:
+      - "3000"
+    init: true
+    user: "10001:10001"
+    volumes:
+      - ./app:/site/app:ro
+      - ./web:/site/web
+
+volumes:
+  postgres-data:
+    external: true

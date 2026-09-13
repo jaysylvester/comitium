@@ -1,0 +1,111 @@
+#!/bin/sh
+
+set -eu
+
+cd "$(dirname "$0")/.."
+
+compose() {
+  if ! command -v docker >/dev/null 2>&1; then
+    echo 'Docker is required. Start Docker Desktop and try again.' >&2
+    exit 1
+  fi
+
+  if test ! -f .env; then
+    echo 'Missing .env. Migrate the protected source config first.' >&2
+    exit 1
+  fi
+
+  project=${COMPOSE_PROJECT_NAME:-comitium}
+
+  docker compose \
+    --env-file .env \
+    -p "$project" \
+    -f compose.yaml \
+    -f compose.dev.yaml \
+    "$@"
+}
+
+start() {
+  mkdir -p logs web/avatars
+  ./scripts/dev-cert
+  ./scripts/dev-db-initialize
+  compose up "$@"
+}
+
+usage() {
+  cat <<'EOF'
+Usage: ./scripts/dev COMMAND [ARGUMENTS]
+
+Commands:
+  start [arguments]             Start attached (use --build to rebuild)
+  stop [services]               Stop without removing containers
+  restart [arguments]           Stop, then start attached
+  status                        Show all service states
+  logs                          Follow app, proxy, assets, and database logs
+  test                          Run the development smoke test
+  destroy                       Remove containers/network; preserve volumes
+  db-backup                     Create and verify a logical database backup
+  db-restore ARCHIVE            Restore into an empty development database
+  avatars-restore TAR MANIFEST  Restore verified avatars into an empty directory
+  postico-password              Change the postgres password through a hidden prompt
+  compose [arguments]           Run development Docker Compose directly
+EOF
+}
+
+subcommand=${1:-}
+
+if test -z "$subcommand"; then
+  usage >&2
+  exit 1
+fi
+
+shift
+
+case "$subcommand" in
+  start)
+    start "$@"
+    ;;
+  stop)
+    compose stop "$@"
+    ;;
+  restart)
+    compose stop
+    start "$@"
+    ;;
+  status)
+    compose ps --all "$@"
+    ;;
+  logs)
+    compose logs -f app proxy assets db "$@"
+    ;;
+  test)
+    exec ./scripts/smoke-test https://dev.comitium.com "$@"
+    ;;
+  destroy)
+    compose down "$@"
+    ;;
+  db-backup)
+    exec ./scripts/dev-db-backup "$@"
+    ;;
+  db-restore)
+    exec ./scripts/dev-db-restore "$@"
+    ;;
+  avatars-restore)
+    exec ./scripts/dev-avatars-restore "$@"
+    ;;
+  postico-password)
+    compose exec db \
+      psql --username postgres --dbname postgres --command '\password postgres'
+    ;;
+  compose)
+    compose "$@"
+    ;;
+  -h|--help|help)
+    usage
+    ;;
+  *)
+    echo "Unknown development command: $subcommand" >&2
+    usage >&2
+    exit 1
+    ;;
+esac

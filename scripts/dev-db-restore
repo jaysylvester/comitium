@@ -1,0 +1,102 @@
+#!/bin/sh
+
+set -eu
+
+usage() {
+  echo 'Usage: ./scripts/dev db-restore /absolute/path/to/backup.dump'
+}
+
+case ${1:-} in
+  -h|--help)
+    usage
+    exit 0
+    ;;
+esac
+
+if test "$#" -ne 1; then
+  usage >&2
+  exit 1
+fi
+
+backup_file=$1
+started_database=false
+
+dc() {
+  ./scripts/dev compose "$@"
+}
+
+cleanup() {
+  status=$?
+  if test "$started_database" = true; then
+    dc stop db >/dev/null || true
+  fi
+  exit "$status"
+}
+
+if test ! -f "$backup_file" || test ! -r "$backup_file"; then
+  echo "Backup is not readable: $backup_file" >&2
+  exit 1
+fi
+
+dc config --quiet
+
+./scripts/dev-db-initialize
+
+if ! dc ps --status running --services db | grep -qx db; then
+  echo 'Starting PostgreSQL for archive validation...'
+  dc up -d --wait db
+  started_database=true
+fi
+
+trap cleanup EXIT HUP INT TERM
+
+echo 'Verifying backup archive...'
+if ! dc exec -T db pg_restore --list < "$backup_file" >/dev/null; then
+  echo "Invalid PostgreSQL backup archive: $backup_file" >&2
+  exit 1
+fi
+
+table_count=$(dc exec -T db sh -c \
+  'psql -U postgres -d "$POSTGRES_DB" --tuples-only --no-align -c "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = current_schema();"')
+
+if test "$table_count" -ne 0; then
+  echo "Restore refused: target database already contains $table_count user tables." >&2
+  echo 'Select a new POSTGRES_VOLUME and retry; existing volumes are never reinitialized.' >&2
+  exit 1
+fi
+
+if test ! -t 0; then
+  echo 'Restore requires an interactive terminal.' >&2
+  exit 1
+fi
+
+echo "This will restore into the empty development database using:"
+echo "  $backup_file"
+printf 'Type RESTORE to continue: '
+IFS= read -r confirmation
+
+if test "$confirmation" != RESTORE; then
+  echo 'Restore cancelled.'
+  exit 1
+fi
+
+echo 'Restoring PostgreSQL backup with postgres ownership...'
+dc exec -T db sh -c \
+  'pg_restore -U postgres -d "$POSTGRES_DB" --exit-on-error --single-transaction --no-owner --no-privileges' \
+  < "$backup_file"
+
+dc exec -T db sh -c \
+  'psql -X -U postgres -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 --set=app_user="$DB_USER"' \
+  < scripts/sql/grant-app-role.sql \
+  >/dev/null
+
+dc exec -T db sh -c \
+  'psql -U postgres -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "ANALYZE;"' \
+  >/dev/null
+
+trap - EXIT HUP INT TERM
+if test "$started_database" = true; then
+  dc stop db >/dev/null
+fi
+
+echo 'Database restore completed.'
