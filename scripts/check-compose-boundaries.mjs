@@ -20,7 +20,7 @@ const development = render('./scripts/dev', ['compose', 'config', '--format', 'j
 const production = render('docker', [
   'compose',
   '--env-file', '.env',
-  '-p', 'comitium-production-boundary-check',
+  '-p', 'comitium',
   '-f', 'compose.yaml',
   '-f', 'compose.production.yaml',
   'config',
@@ -71,6 +71,21 @@ for ( const [deployment, compose] of Object.entries({ development, production })
 
   if ( databaseEnvironment.DB_USER === databaseEnvironment.POSTGRES_USER ) {
     console.error(deployment + ' uses the PostgreSQL bootstrap administrator as the application role.')
+    process.exit(1)
+  }
+}
+
+const productionNames = {
+  project: production.name,
+  database: production.services.db?.environment?.POSTGRES_DB,
+  logs: production.volumes['app-logs']?.name,
+  avatars: production.volumes['avatar-data']?.name,
+  postgres: production.volumes['postgres-data']?.name
+}
+
+for ( const [resource, name] of Object.entries(productionNames) ) {
+  if ( typeof name === 'string' && name.toLowerCase().includes('production') ) {
+    console.error('Production ' + resource + ' name repeats the deployment environment: ' + name)
     process.exit(1)
   }
 }

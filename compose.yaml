@@ -1,3 +1,5 @@
+name: comitium
+
 services:
   db:
     image: ${POSTGRES_IMAGE:?Set POSTGRES_IMAGE in .env}

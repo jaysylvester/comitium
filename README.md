@@ -89,8 +89,11 @@ dataset is present.
 Comitium currently has no production deployment. `compose.production.yaml` and the
 production proxy are provisional future-deployment artifacts. They require a selected
 host, hostname and certificates, reviewed data initialization, backups, and acceptance
-before use. Original Trilogy consumes Comitium as its forum core but has its own data,
-configuration, deployment, and migration acceptance.
+before use. A future deployment keeps the canonical `comitium` Compose project and
+database names, producing service names such as `comitium-app-1` and
+`comitium-db-1`; its separate host supplies the environment boundary. Original Trilogy
+consumes Comitium as its forum core but has its own data, configuration, deployment,
+and migration acceptance.
 
 See [the migration plan](docs/plans/docker-migration.md) and
 [the implementation addendum](docs/migrations/docker-implementation-addendum.md).

@@ -64,17 +64,23 @@ https://github.com/jaysylvester/jaysylvester.com/blob/5712033c441f9063bca4af78bd
 
 | Deployment input | Development proposal | Future production proposal |
 | --- | --- | --- |
-| Compose project | comitium | comitium-production, subject to target selection |
-| Database volume | comitium-postgres | comitium-production-postgres |
-| Avatar volume | Host web/avatars bind | comitium-production-avatars |
-| Logs | Host logs bind | comitium-production-logs |
+| Compose project | comitium | comitium |
+| PostgreSQL database | comitium | comitium |
+| Database volume | comitium-postgres | comitium-postgres |
+| Avatar volume | Host web/avatars bind | comitium-avatars |
+| Logs | Host logs bind | comitium-logs |
 | Hostname | dev.comitium.com; reconcile legacy loc.comitium.com | Select for future deployment |
 | Database / role | comitium app role; built-in postgres administrator and owner | Preserve the same separation; keep the operator-set postgres password outside project and Compose inputs |
 | Public development ports | 127.0.0.1:80 and 127.0.0.1:443 | Define for selected target |
 | Postico | Configurable loopback port; propose 5433 if reference stack owns 5432 | SSH to remote loopback only |
 
-Run one site stack at a time when ports 80/443 conflict. Do not reuse reference
-Compose project names, named volumes, backup directories, certificates, or routes.
+Development and production run on separate hosts, so both use the site's canonical
+project, database and volume names without an environment suffix. Give disposable
+same-host rehearsals explicit temporary names; do not carry those names into the
+deployed configuration. Comitium's project name produces `comitium-app-1`,
+`comitium-assets-1`, `comitium-db-1` and `comitium-proxy-1` where those services are
+present. Run one site stack at a time when ports 80/443 conflict. Do not reuse
+reference project names, backup directories, certificates, or routes.
 
 ## 3. Citizen and configuration migration
 

@@ -173,6 +173,16 @@ project.
   avoids Compose ownership warnings when a verified volume was created by a rehearsal
   project. Keep the environment in hostnames, configuration, and deployment metadata
   where it carries meaning instead of repeating it in every local container name.
+- Apply the same rule to production. Because the deployed stack is on a separate host,
+  its canonical project, PostgreSQL database and persistent volumes remain `comitium`,
+  `comitium`, `comitium-postgres`, `comitium-avatars` and `comitium-logs`. The
+  base Compose file declares the project name, producing `comitium-app-1`,
+  `comitium-assets-1`, `comitium-db-1` and `comitium-proxy-1` where those services are
+  present regardless of the checkout directory. The production overlay inherits the
+  canonical volume names, and the Compose boundary check rejects a production resource
+  name containing `production`. Use temporary suffixes only for same-host rehearsals.
+  Original Trilogy should replace `comitium` with its own canonical site namespace
+  without appending an environment.
 - The imported `docs/migrations/citizen-2.md` is a jaysylvester.com reference record.
   Its namespace, Handlebars, mail behavior, database size, production history, and
   cache-buster decisions are not Comitium requirements. Reusable findings confirmed
