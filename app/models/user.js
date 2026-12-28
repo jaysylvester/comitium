@@ -820,13 +820,22 @@ export const cleanup = async (args) => {
       [ args.userID ])
     // Permanently delete this user's replies in any other topics
     if ( args.deleteReplies ) {
-      await client.query(
-        'delete from posts where id in ( ' +
-          'select p.id from posts p ' +
-          'join topics t on t.id = p.topic_id ' +
-          'where p.user_id = $1 and t.discussion_id > 1 and p.created <> t.created' +
-        ');',
+      const affectedTopics = await client.query(
+        'with deleted as ( ' +
+          'delete from posts p using topics t ' +
+          'where t.id = p.topic_id and p.user_id = $1 and t.discussion_id > 1 and p.created <> t.created ' +
+          'returning p.topic_id, p.draft ' +
+        ') select distinct topic_id from deleted where draft = false;',
         [ args.userID ])
+
+      // Sort by the last remaining published post, preserving future sticky dates.
+      if ( affectedTopics.rows.length ) {
+        await client.query(
+          'update topics t set sticky = ( ' +
+            'select max(created) from posts where topic_id = t.id and draft = false ' +
+          ') where t.id = any($1) and (t.sticky is null or t.sticky <= $2);',
+          [ affectedTopics.rows.map(row => row.topic_id), app.helpers.util.isoDate() ])
+      }
     }
     // Update the last post across all discussions
     await client.query(
